@@ -1,3 +1,5 @@
 app/build/
 *.jks
 app/QuestPad.apk
+streetopenworld/build/
+streetopenworld/StreetOpenWorld.apk
