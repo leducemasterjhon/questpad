@@ -1,13 +1,47 @@
-set -e
-SDK=~/android/sdk; BT=$SDK/build-tools/35.0.0; JAR=$SDK/platforms/android-34/android.jar
-cd "$(dirname "$0")"; rm -rf build; mkdir -p build/classes build/dex
-$BT/aapt2 compile --dir res -o build/res.zip
-$BT/aapt2 link -I $JAR --manifest AndroidManifest.xml -o build/base.apk build/res.zip
-javac --release 8 -cp $JAR -d build/classes $(find src -name '*.java') 2>&1 | grep -v JAVA_TOOL || true
+#!/usr/bin/env bash
+# Builds QuestPad.apk without Gradle.
+# Needs: JDK 17+, Android SDK with build-tools 35.0.0 and platforms/android-34.
+set -euo pipefail
+# hide the "Picked up ..._OPTIONS" lines the JVM prints in some environments
+exec 2> >(grep -v '^Picked up ' >&2)
+
+SDK="${ANDROID_HOME:-$HOME/android/sdk}"
+BT="$SDK/build-tools/35.0.0"
+JAR="$SDK/platforms/android-34/android.jar"
+cd "$(dirname "$0")"
+
+rm -rf build
+mkdir -p build/classes build/dex
+
+echo "== resources"
+"$BT/aapt2" compile --dir res -o build/res.zip
+"$BT/aapt2" link -I "$JAR" --manifest AndroidManifest.xml -o build/base.apk build/res.zip
+
+echo "== java"
+if ! javac --release 8 -encoding UTF-8 -Xlint:all -Xlint:-options -Xlint:-deprecation \
+        -cp "$JAR" -d build/classes $(find src -name '*.java') > build/javac.log 2>&1; then
+    grep -v '^Picked up ' build/javac.log || true
+    echo "javac failed" >&2
+    exit 1
+fi
+grep -v '^Picked up ' build/javac.log || true
+
+echo "== dex"
 (cd build/classes && jar cf ../classes.jar .)
-$BT/d8 --min-api 29 --lib $JAR --output build/dex build/classes.jar
-cp build/base.apk build/u.apk; (cd build/dex && zip -q ../u.apk classes.dex)
-$BT/zipalign -f 4 build/u.apk build/a.apk
-[ -f key.jks ] || keytool -genkeypair -keystore key.jks -alias k -keyalg RSA -validity 10000 -storepass questpad -keypass questpad -dname CN=QuestPad 2>/dev/null
-$BT/apksigner sign --ks key.jks --ks-pass pass:questpad --out QuestPad.apk build/a.apk
-echo BUILT
+"$BT/d8" --release --min-api 29 --lib "$JAR" --output build/dex build/classes.jar
+
+echo "== package"
+cp build/base.apk build/unsigned.apk
+(cd build/dex && zip -q ../unsigned.apk classes.dex)
+"$BT/zipalign" -f -p 4 build/unsigned.apk build/aligned.apk
+
+if [ ! -f key.jks ]; then
+    echo "WARNING: key.jks not found - creating a NEW key. An APK signed with it can not update" >&2
+    echo "         an installed QuestPad that was signed with the old key." >&2
+    keytool -genkeypair -keystore key.jks -alias k -keyalg RSA -keysize 2048 -validity 10000 \
+        -storepass questpad -keypass questpad -dname "CN=QuestPad" > /dev/null
+fi
+"$BT/apksigner" sign --ks key.jks --ks-key-alias k --ks-pass pass:questpad --key-pass pass:questpad --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false \
+    --out QuestPad.apk build/aligned.apk
+"$BT/apksigner" verify QuestPad.apk
+echo "BUILT $(pwd)/QuestPad.apk ($(du -k QuestPad.apk | cut -f1) KB)"

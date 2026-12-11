@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sounds can be large and the list is useless without them: no cloud backup,
+     but a phone-to-phone transfer takes both. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="." />
+        <exclude domain="sharedpref" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="file" path="sounds/" />
+        <include domain="sharedpref" path="questpad.xml" />
+    </device-transfer>
+</data-extraction-rules>
