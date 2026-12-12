@@ -142,8 +142,8 @@ final class AudioEngine {
         final Voice v = new Voice(s.copy());
         try {
             v.mp.setAudioAttributes(new AudioAttributes.Builder()
-                    .setUsage(micMode ? AudioAttributes.USAGE_VOICE_COMMUNICATION : AudioAttributes.USAGE_MEDIA)
-                    .setContentType(micMode ? AudioAttributes.CONTENT_TYPE_SPEECH : AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                     .build());
             v.mp.setDataSource(file.getAbsolutePath());
         } catch (Exception e) {
@@ -364,23 +364,19 @@ final class AudioEngine {
     private void enterComm() {
         h.removeCallbacks(exitComm);
         if (commActive || am == null) return;
-        try {
-            am.setMode(AudioManager.MODE_IN_COMMUNICATION);
-            commActive = true;
-            commSince = SystemClock.uptimeMillis();
-            routeToSpeaker();
-        } catch (RuntimeException ignored) {
-            // the system refused: sounds still play, just as normal audio
-        }
+        // Call mode is NOT used: in it the phone's echo canceller subtracts our own playback
+        // from the mic, so other apps record silence. Plain loud media audio is heard by the mic.
+        commActive = true;
+        commSince = SystemClock.uptimeMillis();
         if (commActive && maxCallVolume) raiseCallVolume();
     }
 
     private void raiseCallVolume() {
         try {
-            int max = am.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL);
-            int cur = am.getStreamVolume(AudioManager.STREAM_VOICE_CALL);
+            int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+            int cur = am.getStreamVolume(AudioManager.STREAM_MUSIC);
             if (savedCallVolume < 0) savedCallVolume = cur;
-            if (cur < max) am.setStreamVolume(AudioManager.STREAM_VOICE_CALL, max, 0);
+            if (cur < max) am.setStreamVolume(AudioManager.STREAM_MUSIC, max, 0);
         } catch (RuntimeException ignored) {
             // e.g. "do not disturb" blocks volume changes
         }
@@ -389,7 +385,7 @@ final class AudioEngine {
     private void restoreCallVolume() {
         if (savedCallVolume < 0 || am == null) return;
         try {
-            am.setStreamVolume(AudioManager.STREAM_VOICE_CALL, savedCallVolume, 0);
+            am.setStreamVolume(AudioManager.STREAM_MUSIC, savedCallVolume, 0);
         } catch (RuntimeException ignored) {
             // nothing to do
         }
@@ -408,38 +404,6 @@ final class AudioEngine {
         if (!voices.isEmpty() && micMode && !released) return;
         commActive = false;
         restoreCallVolume();
-        try {
-            if (Build.VERSION.SDK_INT >= 31) {
-                am.clearCommunicationDevice();
-            } else {
-                legacySpeaker(false);
-            }
-            am.setMode(AudioManager.MODE_NORMAL);
-        } catch (RuntimeException ignored) {
-            // nothing more we can do
-        }
-    }
-
-    private void routeToSpeaker() {
-        if (Build.VERSION.SDK_INT >= 31) {
-            for (AudioDeviceInfo d : am.getAvailableCommunicationDevices()) {
-                if (d.getType() == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) {
-                    try {
-                        am.setCommunicationDevice(d);
-                    } catch (RuntimeException ignored) {
-                        // keep the default route
-                    }
-                    return;
-                }
-            }
-        } else {
-            legacySpeaker(true);
-        }
-    }
-
-    @SuppressWarnings("deprecation")
-    private void legacySpeaker(boolean on) {
-        am.setSpeakerphoneOn(on);
     }
 
     private static float clamp(float v, float lo, float hi) {
