@@ -47,7 +47,7 @@ import java.util.concurrent.Executors;
 
 /** The sound board. */
 public final class MainActivity extends Activity implements AudioEngine.Callback, PadView.Listener {
-    static final String VERSION = "2.0";
+    static final String VERSION = "2.2";
     /** Engine id of the editor preview, so it is not shown as "now playing". */
     static final String PREVIEW_ID = "__preview__";
 
@@ -57,6 +57,7 @@ public final class MainActivity extends Activity implements AudioEngine.Callback
     static final String PREF_MASTER = "master";
     static final String PREF_BOOST = "boost";
     static final String PREF_MAX_VOLUME = "maxVolume";
+    static final String PREF_GATE_MIC = "gateMic";
     private static final String PREF_FAV_ONLY = "favOnly";
     private static final String PREF_MIGRATED = "migrated_v1";
 
@@ -125,6 +126,7 @@ public final class MainActivity extends Activity implements AudioEngine.Callback
         engine.setMasterVolume(masterPct / 100f);
         engine.setBoostDb(prefs.getInt(PREF_BOOST, 0));
         engine.setMaxCallVolume(prefs.getBoolean(PREF_MAX_VOLUME, false));
+        engine.setGateMic(prefs.getBoolean(PREF_GATE_MIC, false));
         tapStops = prefs.getBoolean(PREF_TAP_STOPS, true);
         favOnly = prefs.getBoolean(PREF_FAV_ONLY, false);
         setVolumeControlStream(mic ? AudioManager.STREAM_VOICE_CALL : AudioManager.STREAM_MUSIC);
@@ -620,6 +622,11 @@ public final class MainActivity extends Activity implements AudioEngine.Callback
     void setBoost(int db) {
         engine.setBoostDb(db);
         prefs.edit().putInt(PREF_BOOST, db).apply();
+    }
+
+    void setGateMic(boolean on) {
+        engine.setGateMic(on);
+        prefs.edit().putBoolean(PREF_GATE_MIC, on).apply();
     }
 
     void setMaxCallVolume(boolean on) {

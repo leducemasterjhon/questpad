@@ -101,6 +101,23 @@ final class AudioEngine {
     }
 
     /** In mic mode, raise the call volume to the maximum while sounds play, then restore it. */
+    private boolean gateMic;
+
+    /** Mute the microphone (for every app) while nothing plays, open it while a sound plays. */
+    void setGateMic(boolean on) {
+        gateMic = on;
+        applyMicGate();
+    }
+
+    private void applyMicGate() {
+        if (am == null) return;
+        try {
+            am.setMicrophoneMute(gateMic && !released && voices.isEmpty());
+        } catch (RuntimeException ignored) {
+            // some devices refuse; nothing else to do
+        }
+    }
+
     void setMaxCallVolume(boolean on) {
         maxCallVolume = on;
         if (!on) {
@@ -209,6 +226,7 @@ final class AudioEngine {
         released = true;
         for (Voice v : new ArrayList<>(voices.values())) finish(v, false);
         exitCommNow();
+        applyMicGate();
         h.removeCallbacksAndMessages(null);
     }
 
@@ -368,6 +386,7 @@ final class AudioEngine {
         // from the mic, so other apps record silence. Plain loud media audio is heard by the mic.
         commActive = true;
         commSince = SystemClock.uptimeMillis();
+        if (gateMic) try { am.setMicrophoneMute(false); } catch (RuntimeException ignored) { }
         if (commActive && maxCallVolume) raiseCallVolume();
     }
 
@@ -404,6 +423,7 @@ final class AudioEngine {
         if (!voices.isEmpty() && micMode && !released) return;
         commActive = false;
         restoreCallVolume();
+        applyMicGate();
     }
 
     private static float clamp(float v, float lo, float hi) {
